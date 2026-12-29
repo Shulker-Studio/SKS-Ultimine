@@ -10,8 +10,13 @@
 #include "ui/UltimineForms.h"
 
 #include "ll/api/service/Bedrock.h"
+#include "mc/deps/core/math/Vec3.h"
 #include "mc/deps/nbt/CompoundTag.h"
 #include "mc/deps/nbt/CompoundTagVariant.h"
+#include "mc/legacy/ActorUniqueID.h"
+#include "mc/world/actor/Actor.h"
+#include "mc/world/actor/ActorType.h"
+#include "mc/world/actor/item/ItemActor.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/attribute/AttributeInstance.h"
 #include "mc/world/attribute/AttributeInstanceConstRef.h"
@@ -26,6 +31,8 @@
 #include "mc/world/level/Level.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockProperty.h"
+#include "mc/world/level/dimension/DimensionType.h"
+#include "mc/world/phys/AABB.h"
 
 #include "fmt/format.h"
 
@@ -142,6 +149,39 @@ constexpr uint64_t splitMix64(uint64_t value) noexcept {
         }
     }
     return false;
+}
+
+[[nodiscard]] AABB makeDropBox(GridPos pos) noexcept {
+    return AABB{
+        Vec3{static_cast<float>(pos.x) - 0.5f, static_cast<float>(pos.y) - 0.5f, static_cast<float>(pos.z) - 0.5f},
+        Vec3{static_cast<float>(pos.x) + 1.5f, static_cast<float>(pos.y) + 1.5f, static_cast<float>(pos.z) + 1.5f},
+    };
+}
+
+void collectNewDropsToAnchor(
+    BlockSource&                bs,
+    AABB const&                 dropBox,
+    std::vector<int64_t> const& beforeIds,
+    Vec3 const&                 anchorCenter,
+    int32_t                     dimId
+) noexcept {
+    try {
+        std::vector<Actor*> const afterActors = bs.getEntities(dropBox, 0.0f, ActorType::ItemEntity, false);
+        DimensionType const       dim{dimId};
+        for (Actor* actor : afterActors) {
+            if (actor == nullptr) {
+                continue;
+            }
+            int64_t const rawId = actor->getOrCreateUniqueID().rawID;
+            if (std::find(beforeIds.begin(), beforeIds.end(), rawId) != beforeIds.end()) {
+                continue;
+            }
+            ItemActor* item = ItemActor::tryGetFromEntity(actor->getEntityContext(), false);
+            if (item != nullptr && !item->isDead() && !item->isInItemFrame() && item->age() <= 1) {
+                item->teleport(anchorCenter, dim);
+            }
+        }
+    } catch (...) {}
 }
 
 } // namespace
@@ -347,14 +387,21 @@ TaskStepResult UltimineTask::step(int grant) {
     }
 
     // 5. Step targets up to safeGrant broken blocks within a bounded per-tick scan budget.
-    BlockSource& bs              = player->getDimensionBlockSource();
-    bool const   isGeometric     = (mSnap.mode != UltimineMode::Shapeless);
-    int const    scanBudget      = std::max(safeGrant * 4, 64);
-    int          scanned         = 0;
-    int          brokenThisBatch = 0;
-    bool         exhausted       = false;
-    bool         abortedMidBatch = false;
-    auto         midBatchReason  = UltimineAbortReason::Completed;
+    BlockSource& bs           = player->getDimensionBlockSource();
+    bool const   isGeometric  = (mSnap.mode != UltimineMode::Shapeless);
+    bool const   collectDrops = cfg.gameplay.collectDropsToAnchor;
+    Vec3 const   anchorCenter{
+        static_cast<float>(mSnap.anchorPos.x) + 0.5f,
+        static_cast<float>(mSnap.anchorPos.y) + 0.5f,
+        static_cast<float>(mSnap.anchorPos.z) + 0.5f,
+    };
+    int const            scanBudget      = std::max(safeGrant * 4, 64);
+    int                  scanned         = 0;
+    int                  brokenThisBatch = 0;
+    bool                 exhausted       = false;
+    bool                 abortedMidBatch = false;
+    auto                 midBatchReason  = UltimineAbortReason::Completed;
+    std::vector<int64_t> beforeIds;
 
     while (brokenThisBatch < safeGrant && scanned < scanBudget) {
         std::optional<GridPos> candidate;
@@ -403,11 +450,32 @@ TaskStepResult UltimineTask::step(int grant) {
             continue;
         }
 
+        bool const shouldCollectDrops = collectDrops && (*candidate != mSnap.anchorPos);
+        bool       beforeScanOk       = false;
+        AABB       dropBox{};
+        if (shouldCollectDrops) {
+            dropBox = makeDropBox(*candidate);
+            beforeIds.clear();
+            try {
+                std::vector<Actor*> const beforeActors = bs.getEntities(dropBox, 0.0f, ActorType::ItemEntity, false);
+                beforeIds.reserve(beforeActors.size());
+                for (Actor* actor : beforeActors) {
+                    if (actor != nullptr) {
+                        beforeIds.push_back(actor->getOrCreateUniqueID().rawID);
+                    }
+                }
+                beforeScanOk = true;
+            } catch (...) {}
+        }
+
         BreakBlockOutcome const outcome =
             mBreakAdapter.breakBlock(*player, bs, mSnap.dimId, *candidate, cfg.dispatcher.useBatchedNeighborUpdate);
         if (outcome == BreakBlockOutcome::Broken) {
             ++brokenThisBatch;
             ++mTotalBroken;
+            if (beforeScanOk) {
+                collectNewDropsToAnchor(bs, dropBox, beforeIds, anchorCenter, mSnap.dimId);
+            }
         }
 
         if (player->isDead() || !player->isAlive()) {

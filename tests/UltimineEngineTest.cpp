@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -464,6 +465,58 @@ void testDurabilityMath() {
     CHECK(computeClampedBatchDurabilityLoss(105, 100, 10, 0, 1, true, false) == 0);
 }
 
+void runEngineBenchmark() {
+    constexpr int                         kRounds         = 100;
+    constexpr int                         kBfsLimit       = 256;
+    constexpr int                         kShapeLimit     = 64;
+    constexpr std::array<UltimineMode, 5> kGeometricModes = {
+        UltimineMode::SmallTunnel,
+        UltimineMode::LargeTunnel,
+        UltimineMode::SmallSquare,
+        UltimineMode::MiningTunnel,
+        UltimineMode::EscapeTunnel,
+    };
+
+    BlockBfs      bfs;
+    GridPos const anchor{0, 64, 0};
+    uint64_t      checksum = 0;
+
+    auto const start = std::chrono::steady_clock::now();
+    for (int round = 0; round < kRounds; ++round) {
+        // 1. Full 256-block Cube26 BFS inside an 8x8x8 solid cube (512 matching blocks).
+        bfs.reset(0, anchor, DestroyMode::Cube26, static_cast<size_t>(kBfsLimit));
+        auto const bfsPositions = bfs.collectAll([](GridPos p) noexcept {
+            return p.x >= 0 && p.x < 8 && p.y >= 64 && p.y < 72 && p.z >= 0 && p.z < 8;
+        });
+        for (GridPos const& p : bfsPositions) {
+            checksum ^= hashBlockPos(0, p);
+        }
+
+        // 2. All 5 geometric shape generators at 64 blocks each.
+        float const yaw   = static_cast<float>((round % 4) * 90);
+        float const pitch = (round % 3 == 0) ? 70.0f : ((round % 3 == 1) ? -70.0f : 0.0f);
+        for (UltimineMode mode : kGeometricModes) {
+            auto const offsets  = generateShapeOffsets(mode, anchor, 64, yaw, pitch, kShapeLimit);
+            checksum           += static_cast<uint64_t>(offsets.size());
+            if (!offsets.empty()) {
+                checksum ^= hashBlockPos(0, offsets.back());
+            }
+        }
+
+        // 3. Batch durability grant clamping and binomial loss calculation.
+        int const curDamage = (round * 13) % 1500;
+        int const grant     = computeSafeBatchGrant(64, curDamage, 1561, 3, true, false);
+        int const loss  = computeBatchDurabilityLoss(grant, 3, 0x9E3779B97F4A7C15ULL + static_cast<uint64_t>(round));
+        checksum       += static_cast<uint64_t>(grant + loss);
+    }
+    auto const end = std::chrono::steady_clock::now();
+
+    double const totalMs = std::chrono::duration<double, std::milli>(end - start).count();
+    double const avgUs = std::chrono::duration<double, std::micro>(end - start).count() / static_cast<double>(kRounds);
+    std::cout << "[BENCH] " << kRounds << " rounds (256-block Cube26 BFS + 5x64 shapes + durability): " << totalMs
+              << " ms total, " << avgUs << " us/tick (checksum=" << checksum << ")\n";
+}
+
 } // namespace
 
 int main() {
@@ -476,6 +529,7 @@ int main() {
         std::cerr << "[SUMMARY] " << gFailures << " check(s) failed.\n";
         return 1;
     }
+    runEngineBenchmark();
     std::cout << "[SUMMARY] All ultimine engine checks passed.\n";
     return 0;
 }

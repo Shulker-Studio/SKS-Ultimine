@@ -22,6 +22,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -213,7 +214,7 @@ fmt4(std::string_view tmpl, std::string const& a, std::string const& b, std::str
         return fallbackIndex;
     }
     if (auto const* d = std::get_if<double>(&it->second); d != nullptr) {
-        if (*d >= 0.0 && *d < static_cast<double>(options.size())) {
+        if (std::isfinite(*d) && std::trunc(*d) == *d && *d >= 0.0 && *d < static_cast<double>(options.size())) {
             return static_cast<size_t>(*d);
         }
         return fallbackIndex;
