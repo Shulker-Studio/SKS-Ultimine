@@ -74,3 +74,18 @@ target("block_rule_registry_test")
     add_includedirs("src", "include")
     add_packages("nlohmann_json")
     add_files("src/config/BlockRuleRegistry.cpp", "tests/BlockRuleRegistryTest.cpp")
+
+target("ultimine_engine_test")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c++20")
+    set_symbols("debug")
+    set_runtimes("MD")
+    if is_plat("windows") then
+        add_defines("NOMINMAX", "UNICODE")
+        add_cxflags("/EHsc", "/utf-8", "/W4", "/w44265", "/w44289", "/w44296", "/w45263", "/w44738", "/w45204")
+        set_toolchains("clang-cl")
+    end
+    add_includedirs("src", "include")
+    add_packages("parallel-hashmap")
+    add_files("src/engine/ShapeGenerator.cpp", "tests/UltimineEngineTest.cpp")
