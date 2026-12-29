@@ -121,6 +121,8 @@ bool SksUltimine::disable() {
             mDispatcher.reset();
         }
 
+        mBreakAdapter.clearProcessing();
+
         mRepository.reset();
 
         try {
