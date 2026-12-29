@@ -1,30 +1,33 @@
-# LeviLamina Mod Template
+# SKS-Ultimine
 
-> [!WARNING]
-> Remember to change the [LICENSE](LICENSE) file when you use this template
+100% clean-room chain mining and shape excavation plugin for LeviLamina `26.60.*` (part of the Shulker-Studio SKS suite).
 
-Mod Template for LeviLamina
+## Features (Planned & In Progress)
 
-## Usage
+- Public header-only API (`include/sks/ultimine/`): `UltimineTypes.h`, `IUltimineService.h`, `PreUltimineEvent.h`
+- Split configuration: `config.json` (flat typed config via `ll::config`) and `blocks.json` (lenient, sorted rule registry with atomic saves)
+- Six mining modes: Shapeless, SmallTunnel (1x2), LargeTunnel (3x3), SmallSquare (2x2), MiningTunnel, EscapeTunnel
+- Soft integration with `SKS-Ranks` and `SKS-Lands`
 
-For detailed instructions, see the [LeviLamina Documentation](https://docs.levimc.org/LeviLamina/developer_guides/tutorials/create_your_first_mod/)
+## Dependencies
 
-1. Generate a new repository from this template
-2. Clone the new repository
-3. Change the mod name and the expected LeviLamina version in `xmake.lua`
-4. Update `lip.toml` (the [lip](https://github.com/LiteLDev/lip) package of your mod): set `id` to your repository path, `version` to the version you will release (the release tag without the leading `v`), `[info]`, the LeviLamina version ranges (the client entry depends on the bare LeviLamina id with a range above its last tooth.json release, 26.60.6; see the comment in `lip.toml`), the asset file names (the release workflow uploads `<repository name>-server-windows-x64.zip` and `<repository name>-client-windows-x64.zip`) and the mod directory (the target name in `xmake.lua`)
-5. Add your code.
-6. Run `xmake f -y -p windows -a x64 -m release` in the root of the repository
-7. Run `xmake` to build the mod.
+- Required: `LeviLamina 26.60.*`, `SKS-Core ^0.1.0`
+- Optional: `SKS-Ranks`, `SKS-Lands`
 
-After a successful build, you will find mod in `bin/`
+## Build
 
-## Contributing
+```powershell
+xmake f -p windows -a x64 -m release --target_type=server -y
+xmake
+```
 
-Ask questions by creating an issue.
+Run standalone unit tests:
 
-PRs accepted.
+```powershell
+xmake build block_rule_registry_test
+xmake run block_rule_registry_test
+```
 
 ## License
 
-CC0-1.0 © LeviMC(LiteLDev)
+GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](LICENSE).

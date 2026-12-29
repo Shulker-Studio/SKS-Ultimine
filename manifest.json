@@ -3,5 +3,18 @@
     "entry": "${modFile}",
     "version": "${modVersion}",
     "type": "native",
-    "platform": "${modPlatform}"
+    "platform": "${modPlatform}",
+    "dependencies": [
+        {
+            "name": "SKS-Core"
+        }
+    ],
+    "optionalDependencies": [
+        {
+            "name": "SKS-Ranks"
+        },
+        {
+            "name": "SKS-Lands"
+        }
+    ]
 }

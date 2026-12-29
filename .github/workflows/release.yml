@@ -2,7 +2,7 @@ on:
   release:
     types:
       - published
-  
+
 jobs:
   build:
     runs-on: windows-latest
@@ -10,13 +10,10 @@ jobs:
       matrix:
         target_type:
           - server
-          - client
     steps:
       - uses: actions/checkout@v7
 
       - uses: xmake-io/github-action-setup-xmake@v1
-        # with:
-        #   xmake-version: branch@master
 
       - uses: actions/cache@v6
         with:
@@ -71,7 +68,6 @@ jobs:
       matrix:
         target_type:
           - server
-          - client
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
