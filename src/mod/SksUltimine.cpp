@@ -1,12 +1,16 @@
 #include "mod/SksUltimine.h"
 
 #include "event/PreUltimineEventEmitter.h"
+#include "sks/core/Core.h"
+#include "sks/core/DbService.h"
 
 #include "ll/api/mod/RegisterHelper.h"
 
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sks::ultimine {
@@ -67,12 +71,37 @@ bool SksUltimine::load() {
 bool SksUltimine::enable() {
     auto& logger = getSelf().getLogger();
     try {
+        auto repo    = std::make_shared<UltimineRepository>(&logger);
+        auto initRes = repo->initialize();
+        if (!initRes) {
+            logger.error("Failed to initialize UltimineRepository: {}", initRes.error().message());
+            return false;
+        }
+        mRepository = std::move(repo);
+
+        mDispatcher = std::make_unique<TaskDispatcher>(mConfig);
+        mDispatcher->start();
+
         logger.info("SKS-Ultimine enabled.");
         return true;
     } catch (std::exception const& e) {
+        if (mDispatcher) {
+            try {
+                mDispatcher->shutdown();
+            } catch (...) {}
+            mDispatcher.reset();
+        }
+        mRepository.reset();
         logger.error("Exception while enabling SKS-Ultimine: {}", e.what());
         return false;
     } catch (...) {
+        if (mDispatcher) {
+            try {
+                mDispatcher->shutdown();
+            } catch (...) {}
+            mDispatcher.reset();
+        }
+        mRepository.reset();
         logger.error("Unknown exception while enabling SKS-Ultimine.");
         return false;
     }
@@ -81,6 +110,27 @@ bool SksUltimine::enable() {
 bool SksUltimine::disable() {
     auto& logger = getSelf().getLogger();
     try {
+        if (mDispatcher) {
+            try {
+                mDispatcher->shutdown();
+            } catch (std::exception const& e) {
+                logger.error("Exception while shutting down TaskDispatcher: {}", e.what());
+            } catch (...) {
+                logger.error("Unknown exception while shutting down TaskDispatcher.");
+            }
+            mDispatcher.reset();
+        }
+
+        mRepository.reset();
+
+        try {
+            sks::core::db().cancelByOwner("SKS-Ultimine");
+        } catch (std::exception const& e) {
+            logger.error("Exception while cancelling DB callbacks: {}", e.what());
+        } catch (...) {
+            logger.error("Unknown exception while cancelling DB callbacks.");
+        }
+
         logger.info("SKS-Ultimine disabled.");
         return true;
     } catch (std::exception const& e) {
