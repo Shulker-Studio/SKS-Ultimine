@@ -12,7 +12,7 @@ option_end()
 add_requires("levilamina 26.60.*", {configs = {target_type = get_config("target_type")}})
 add_requires("sks-core 0.1.0", {configs = {target_type = get_config("target_type")}})
 add_requires("sks-ranks-api 0.1.0")
--- Note: sks-lands-api will be added in stage U2.2 once G1 is ready.
+add_requires("sks-lands-api 0.1.0")
 add_requires("parallel-hashmap")
 add_requires("nlohmann_json")
 
@@ -44,7 +44,7 @@ target("SKS-Ultimine")
         )
         set_toolchains("clang-cl")
     end
-    add_packages("levilamina", "sks-core", "sks-ranks-api", "parallel-hashmap", "nlohmann_json")
+    add_packages("levilamina", "sks-core", "sks-ranks-api", "sks-lands-api", "parallel-hashmap", "nlohmann_json")
     set_kind("shared")
     set_languages("c++20")
     set_symbols("debug")

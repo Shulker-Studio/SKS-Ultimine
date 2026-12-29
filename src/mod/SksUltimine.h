@@ -1,16 +1,26 @@
 #pragma once
 
+#include "bridge/LandBridge.h"
+#include "bridge/RankBridge.h"
 #include "config/BlockRuleRegistry.h"
 #include "config/UltimineConfig.h"
 #include "engine/BlockBreakAdapter.h"
 #include "engine/TaskDispatcher.h"
 #include "storage/UltimineRepository.h"
 
+#include "ll/api/event/ListenerBase.h"
 #include "ll/api/mod/NativeMod.h"
 
 #include <memory>
 
+namespace ll::event::inline player {
+class PlayerDestroyBlockEvent;
+class PlayerDisconnectEvent;
+} // namespace ll::event::inline player
+
 namespace sks::ultimine {
+
+class UltimineApiProvider;
 
 class SksUltimine {
 public:
@@ -28,18 +38,34 @@ public:
     [[nodiscard]] BlockBreakAdapter const&            breakAdapter() const noexcept { return mBreakAdapter; }
     [[nodiscard]] TaskDispatcher*                     dispatcher() noexcept { return mDispatcher.get(); }
     [[nodiscard]] TaskDispatcher const*               dispatcher() const noexcept { return mDispatcher.get(); }
+    [[nodiscard]] RankBridge&                         rankBridge() noexcept { return mRankBridge; }
+    [[nodiscard]] RankBridge const&                   rankBridge() const noexcept { return mRankBridge; }
+    [[nodiscard]] LandBridge&                         landBridge() noexcept { return mLandBridge; }
+    [[nodiscard]] LandBridge const&                   landBridge() const noexcept { return mLandBridge; }
 
     bool load();
     bool enable();
     bool disable();
 
 private:
-    ll::mod::NativeMod&                 mSelf;
-    UltimineConfigManager               mConfig;
-    BlockRuleRegistry                   mBlockRules;
-    BlockBreakAdapter                   mBreakAdapter;
-    std::shared_ptr<UltimineRepository> mRepository;
-    std::unique_ptr<TaskDispatcher>     mDispatcher;
+    void                           reloadAllConfigs();
+    void                           shutdownRuntime();
+    std::unique_ptr<IUltimineTask> handlePendingConfirm(UltimineLaunchSnapshot& snap);
+    void                           handleDestroyBlock(ll::event::player::PlayerDestroyBlockEvent& event);
+    void                           handlePlayerDisconnect(ll::event::player::PlayerDisconnectEvent& event);
+
+    ll::mod::NativeMod&                  mSelf;
+    UltimineConfigManager                mConfig;
+    BlockRuleRegistry                    mBlockRules;
+    BlockBreakAdapter                    mBreakAdapter;
+    RankBridge                           mRankBridge{mConfig};
+    LandBridge                           mLandBridge;
+    std::shared_ptr<UltimineRepository>  mRepository;
+    std::unique_ptr<TaskDispatcher>      mDispatcher;
+    std::shared_ptr<UltimineApiProvider> mApiProvider;
+    ll::event::ListenerPtr               mDestroyBlockListener;
+    ll::event::ListenerPtr               mDisconnectListener;
+    ll::event::ListenerPtr               mCoreReloadListener;
 };
 
 } // namespace sks::ultimine

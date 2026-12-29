@@ -5,6 +5,7 @@
 #include "sks/ultimine/UltimineTypes.h"
 
 #include "mc/platform/UUID.h"
+#include "mc/world/inventory/network/ItemStackNetIdVariant.h"
 
 #include "parallel_hashmap/phmap.h"
 
@@ -22,20 +23,21 @@ class UltimineConfigManager;
 struct TaskLoopState;
 
 struct UltimineLaunchSnapshot {
-    mce::UUID       playerUuid;
-    std::string     playerXuid;
-    int32_t         dimId = 0;
-    GridPos         anchorPos{};
-    std::string     anchorBlockName;
-    int32_t         selectedSlot = 0;
-    int32_t         feetY        = 0;
-    float           yawDeg       = 0.0f;
-    float           pitchDeg     = 0.0f;
-    UltimineMode    mode         = UltimineMode::Shapeless;
-    DestroyMode     destroyMode  = DestroyMode::Face6;
-    int             maxBlocks    = 64;
-    ToolFingerprint tool{};
-    int32_t         netIdRaw = 0;
+    mce::UUID             playerUuid;
+    std::string           playerXuid;
+    int32_t               dimId = 0;
+    GridPos               anchorPos{};
+    std::string           anchorBlockName;
+    int32_t               selectedSlot = 0;
+    int32_t               feetY        = 0;
+    float                 yawDeg       = 0.0f;
+    float                 pitchDeg     = 0.0f;
+    UltimineMode          mode         = UltimineMode::Shapeless;
+    DestroyMode           destroyMode  = DestroyMode::Face6;
+    int                   maxBlocks    = 64;
+    ToolFingerprint       tool{};
+    ItemStackNetIdVariant netIdVariant{};
+    int32_t               netIdRaw = 0;
 };
 
 struct TaskStepResult {
