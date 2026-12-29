@@ -7,12 +7,11 @@
 #include "engine/BlockPosHash.h"
 #include "engine/ShapeGenerator.h"
 #include "storage/UltimineRepository.h"
+#include "ui/UltimineForms.h"
 
 #include "ll/api/service/Bedrock.h"
 #include "mc/deps/nbt/CompoundTag.h"
 #include "mc/deps/nbt/CompoundTagVariant.h"
-#include "mc/network/packet/SetTitlePacket.h"
-#include "mc/network/packet/SetTitlePacketPayload.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/attribute/AttributeInstance.h"
 #include "mc/world/attribute/AttributeInstanceConstRef.h"
@@ -27,6 +26,8 @@
 #include "mc/world/level/Level.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/BlockProperty.h"
+
+#include "fmt/format.h"
 
 #include <algorithm>
 #include <array>
@@ -434,8 +435,9 @@ TaskStepResult UltimineTask::step(int grant) {
         bool const toolStillMatches = player->getSelectedItemSlot() == mSnap.selectedSlot
                                    && matchesToolIdentity(player->getSelectedItem(), mSnap.tool, mSnap.netIdVariant);
         if (mSnap.tool.isDamageable && !mSnap.tool.isUnbreakable && toolStillMatches) {
-            int const newDamage = computeClampedNewDamage(
-                curDamage,
+            int const liveDamage = static_cast<int>(player->getSelectedItem().getDamageValue());
+            int const newDamage  = computeClampedNewDamage(
+                liveDamage,
                 mSnap.tool.maxDamage,
                 brokenThisBatch,
                 mSnap.tool.unbreakingLvl,
@@ -443,17 +445,15 @@ TaskStepResult UltimineTask::step(int grant) {
                 true,
                 false
             );
-            if (newDamage != curDamage) {
+            if (newDamage != liveDamage) {
                 ItemStack copy{player->getSelectedItem()};
                 copy.setDamageValue(static_cast<short>(newDamage));
                 player->setSelectedItem(copy);
                 player->sendInventory(false);
-                mSnap.tool.expectedDamage = static_cast<int16_t>(newDamage);
-                mSnap.netIdVariant        = player->getSelectedItem().mNetIdVariant;
-                mSnap.netIdRaw            = extractItemStackNetIdRaw(mSnap.netIdVariant);
-            } else {
-                mSnap.tool.expectedDamage = static_cast<int16_t>(newDamage);
+                mSnap.netIdVariant = player->getSelectedItem().mNetIdVariant;
+                mSnap.netIdRaw     = extractItemStackNetIdRaw(mSnap.netIdVariant);
             }
+            mSnap.tool.expectedDamage = static_cast<int16_t>(newDamage);
         }
     }
 
@@ -513,15 +513,22 @@ void UltimineTask::onFinish(UltimineAbortReason reason) {
             return;
         }
 
-        std::string text = "Ultimine: " + std::to_string(mTotalBroken) + " blocks";
-        if (reason == UltimineAbortReason::DurabilityReserveHit) {
-            text.append(" (durability reserve)");
-        } else if (reason == UltimineAbortReason::LowHunger) {
-            text.append(" (low hunger)");
+        auto const        locale   = player->getLocaleCode();
+        std::string const countStr = std::to_string(mTotalBroken);
+        std::string const tmpl     = mConfig.translate("sks.ultimine.actionbar.summary", locale);
+        std::string       text;
+        try {
+            text = fmt::vformat(tmpl, fmt::make_format_args(countStr));
+        } catch (...) {
+            text = tmpl;
+        }
+        if (reason != UltimineAbortReason::Completed) {
+            text.append(" (");
+            text.append(localizedAbortReason(reason, locale));
+            text.push_back(')');
         }
 
-        SetTitlePacket pkt{SetTitlePacketPayload::TitleType::Actionbar, text, std::optional<std::string>{}};
-        player->sendNetworkPacket(pkt);
+        sendUltimineActionBar(*player, text);
     } catch (...) {}
 }
 

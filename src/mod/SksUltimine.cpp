@@ -1,5 +1,6 @@
 #include "mod/SksUltimine.h"
 
+#include "command/UltimineCommand.h"
 #include "engine/UltimineTask.h"
 #include "event/PreUltimineEventEmitter.h"
 #include "service/UltimineApiProvider.h"
@@ -9,6 +10,7 @@
 #include "sks/core/PlaceholderService.h"
 #include "sks/core/UiHubService.h"
 #include "sks/ultimine/PreUltimineEvent.h"
+#include "ui/UltimineForms.h"
 
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/player/PlayerDestroyBlockEvent.h"
@@ -131,32 +133,91 @@ bool SksUltimine::load() {
     }
 }
 
-void SksUltimine::reloadAllConfigs() {
-    auto& logger = getSelf().getLogger();
+bool SksUltimine::reloadAll(std::string* outError, std::vector<std::string>* outWarnings) {
+    auto&       logger = getSelf().getLogger();
+    bool        ok     = true;
+    std::string combinedError;
+    if (outError != nullptr) {
+        outError->clear();
+    }
+    if (outWarnings != nullptr) {
+        outWarnings->clear();
+    }
+
+    auto appendError = [&](std::string_view part) {
+        if (!combinedError.empty()) {
+            combinedError.append("; ");
+        }
+        combinedError.append(part);
+    };
+
     try {
         auto const configDir = getSelf().getConfigDir();
         if (!mConfig.reload(configDir / "config.json", logger)) {
+            ok = false;
             logger.warn("Failed to reload config.json; keeping previous values.");
+            appendError("config.json");
         }
 
         std::string              blockErr;
         std::vector<std::string> blockWarnings;
         if (!mBlockRules.reload(configDir / "blocks.json", blockErr, &blockWarnings)) {
+            ok = false;
             logger.error("Failed to reload blocks.json: {}", blockErr);
+            appendError(blockErr.empty() ? "blocks.json" : ("blocks.json: " + blockErr));
         }
         for (std::string const& warning : blockWarnings) {
             logger.warn("blocks.json: {}", warning);
+            if (outWarnings != nullptr) {
+                outWarnings->push_back(warning);
+            }
         }
 
         auto const langDir = getSelf().getModDir() / "lang";
         if (!mConfig.loadLang(langDir, logger)) {
+            ok = false;
             logger.warn("Failed to reload language files from '{}'.", pathToUtf8(langDir));
+            appendError("lang");
+        }
+
+        if (mRepository) {
+            registerHubEntry();
         }
     } catch (std::exception const& e) {
+        ok = false;
         logger.error("Exception while reloading SKS-Ultimine configs: {}", e.what());
+        appendError(e.what());
     } catch (...) {
+        ok = false;
         logger.error("Unknown exception while reloading SKS-Ultimine configs.");
+        appendError("unknown error");
     }
+
+    if (outError != nullptr && !ok) {
+        *outError = std::move(combinedError);
+    }
+    return ok;
+}
+
+void SksUltimine::registerHubEntry() {
+    std::weak_ptr<UltimineRepository> weakRepo = mRepository;
+    sks::core::HubEntry               entry{};
+    entry.ownerMod = std::string{kOwnerMod};
+    entry.id       = "ultimine.main";
+    // Pre-translate using SKS-Ultimine's lang files because SKS-Core does not load child mod locales.
+    entry.labelKey = mConfig.translate("sks.ultimine.hub.entry");
+    entry.order    = 50;
+    entry.onClick  = [weakRepo](std::string_view playerXuid) {
+        try {
+            if (!weakRepo.lock()) {
+                return;
+            }
+            if (auto* player = findOnlinePlayerByXuid(playerXuid); player != nullptr) {
+                openUltimineMainMenu(*player, true);
+            }
+        } catch (...) {}
+    };
+    static_cast<void>(sks::core::uiHub().registerEntry(std::move(entry)));
 }
 
 std::unique_ptr<IUltimineTask> SksUltimine::handlePendingConfirm(UltimineLaunchSnapshot& snap) {
@@ -457,7 +518,7 @@ bool SksUltimine::enable() {
             }
         );
         mCoreReloadListener = bus.emplaceListener<sks::core::CoreReloadEvent>([this](sks::core::CoreReloadEvent&) {
-            reloadAllConfigs();
+            static_cast<void>(reloadAll());
         });
 
         mApiProvider = std::make_shared<UltimineApiProvider>(mRepository, mConfig, mDispatcher.get());
@@ -500,6 +561,9 @@ bool SksUltimine::enable() {
                 return std::string{RankBridge::modeToString(pref->mode)};
             }
         );
+
+        registerUltimineCommand();
+        registerHubEntry();
 
         logger.info("SKS-Ultimine enabled.");
         return true;

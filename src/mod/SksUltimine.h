@@ -12,6 +12,8 @@
 #include "ll/api/mod/NativeMod.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace ll::event::inline player {
 class PlayerDestroyBlockEvent;
@@ -46,9 +48,10 @@ public:
     bool load();
     bool enable();
     bool disable();
+    bool reloadAll(std::string* outError = nullptr, std::vector<std::string>* outWarnings = nullptr);
 
 private:
-    void                           reloadAllConfigs();
+    void                           registerHubEntry();
     void                           shutdownRuntime();
     std::unique_ptr<IUltimineTask> handlePendingConfirm(UltimineLaunchSnapshot& snap);
     void                           handleDestroyBlock(ll::event::player::PlayerDestroyBlockEvent& event);
